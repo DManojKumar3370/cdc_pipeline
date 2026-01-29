@@ -1,0 +1,8 @@
+CREATE DATABASE target_db;
+\c target_db;
+CREATE TABLE public.products_replicated (
+    id INTEGER PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    price_dollars DECIMAL(10, 2) NOT NULL,
+    source_created_at TIMESTAMPTZ
+);
