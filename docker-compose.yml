@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.3.0
@@ -40,7 +38,7 @@ services:
       retries: 5
 
   connect:
-    image: debezium/connect:latest
+    image: confluentinc/cp-kafka-connect:7.3.0
     hostname: connect
     container_name: connect
     depends_on:
@@ -51,35 +49,32 @@ services:
     ports:
       - "8083:8083"
     environment:
-      BOOTSTRAP_SERVERS: 'kafka:29092'
-      GROUP_ID: 1
-      CONFIG_STORAGE_TOPIC: connect_configs
-      OFFSET_STORAGE_TOPIC: connect_offsets
-      STATUS_STORAGE_TOPIC: connect_status
-      CONFIG_STORAGE_REPLICATION_FACTOR: 1
-      OFFSET_STORAGE_REPLICATION_FACTOR: 1
-      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_BOOTSTRAP_SERVERS: 'kafka:29092'
+      CONNECT_REST_ADVERTISED_HOST_NAME: 127.0.0.1
+      CONNECT_REST_ADVERTISED_PORT: 8083
+      CONNECT_REST_PORT: 8083
+      CONNECT_GROUP_ID: 1
+      CONNECT_CONFIG_STORAGE_TOPIC: connect_configs
+      CONNECT_OFFSET_STORAGE_TOPIC: connect_offsets
+      CONNECT_STATUS_STORAGE_TOPIC: connect_status
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
     healthcheck:
-      test: ['CMD', 'bash', '-c', "curl -f http://localhost:8083/connectors || exit 1"]
+      test: ['CMD', 'bash', '-c', "curl -f http://localhost:8083 || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 5
-    volumes:
-      - ./scripts/register-connector.sh:/usr/local/bin/register-connector.sh
-    command: bash -c "
-      /docker-entrypoint.sh start &
-      sleep 30 &&
-      chmod +x /usr/local/bin/register-connector.sh &&
-      /usr/local/bin/register-connector.sh &&
-      wait"
 
   source-db:
     image: postgres:15
     hostname: source-db
     container_name: source-db
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
     command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
     ports:
       - "5432:5432"
@@ -87,7 +82,7 @@ services:
       - ./scripts/source-db-init.sql:/docker-entrypoint-initdb.d/init.sql
       - source-db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -97,15 +92,15 @@ services:
     hostname: target-db
     container_name: target-db
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
     ports:
       - "5433:5432"
     volumes:
       - ./scripts/target-db-init.sql:/docker-entrypoint-initdb.d/init.sql
       - target-db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -124,21 +119,18 @@ services:
       source-db:
         condition: service_healthy
     environment:
-      KAFKA_BROKER: ${KAFKA_BROKER:-kafka:29092}
-      KAFKA_TOPIC: ${KAFKA_TOPIC:-dbserver1.public.products}
-      TARGET_DB_HOST: ${TARGET_DB_HOST:-target-db}
-      TARGET_DB_PORT: ${TARGET_DB_PORT:-5432}
-      TARGET_DB_NAME: ${TARGET_DB_NAME:-target_db}
-      TARGET_DB_USER: ${TARGET_DB_USER:-postgres}
-      TARGET_DB_PASSWORD: ${TARGET_DB_PASSWORD:-postgres}
+      KAFKA_BROKER: kafka:29092
+      KAFKA_TOPIC: dbserver1.public.products
+      TARGET_DB_HOST: target-db
+      TARGET_DB_PORT: 5432
+      TARGET_DB_NAME: target_db
+      TARGET_DB_USER: postgres
+      TARGET_DB_PASSWORD: postgres
     healthcheck:
       test: ["CMD", "python", "-c", "print('Consumer running')"]
       interval: 15s
       timeout: 10s
       retries: 3
-    volumes:
-      - ./consumer:/app/consumer
-      - ./config:/app/config
 
 volumes:
   source-db-data:
